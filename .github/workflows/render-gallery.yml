@@ -1,0 +1,58 @@
+name: Render gallery
+
+# Manual only: start it from the Actions tab or with the GitHub workflow
+# dispatch API. It renders the three README images with the real tracer and
+# commits the PNGs back to main.
+on:
+  workflow_dispatch:
+    inputs:
+      samples:
+        description: "Samples per pixel (default 160)"
+        required: false
+        default: "160"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: render-gallery
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium with system libraries
+        run: npx playwright install --with-deps chromium
+
+      - name: Render Sunset Suite, Museum Morning and Neon Nocturne
+        run: npm run render-demos
+        env:
+          RAYTRACER_SAMPLES: ${{ github.event.inputs.samples }}
+
+      - name: Commit the rendered PNGs
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add renders/*.png
+          if git diff --cached --quiet; then
+            echo "Renders are unchanged."
+          else
+            git commit -m "chore: update rendered gallery [skip ci]"
+            git push
+          fi
