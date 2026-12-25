@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0b0d12">
+  <title>Raytracer — path tracing in one fragment shader</title>
+  <meta name="description" content="A real-time progressive path tracer in one WebGL2 fragment shader. Orbit the scene, edit glossy, mirror and glass materials, move the sun, and watch the image refine. No 3D libraries.">
+  <meta property="og:title" content="Raytracer — path tracing in one fragment shader">
+  <meta property="og:description" content="Orbit, edit materials, move the sun, and watch a real ray-traced image refine in your browser.">
+  <meta property="og:type" content="website">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3CradialGradient id='g' cx='34%25' cy='28%25' r='78%25'%3E%3Cstop offset='0' stop-color='%23ffe0b0'/%3E%3Cstop offset='.42' stop-color='%23ff9d5c'/%3E%3Cstop offset='1' stop-color='%2313264d'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%230b0d12'/%3E%3Ccircle cx='32' cy='32' r='21' fill='url(%23g)'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="viewport" aria-label="Interactive ray-traced scene. Drag to orbit the camera and scroll to zoom."></canvas>
+
+  <header class="masthead">
+    <p class="kicker">PMG65247 · WebGL2 path tracer</p>
+    <h1>Raytracer</h1>
+    <p class="tagline">Light, bounced for real. Drag to orbit, then let the noise settle.</p>
+  </header>
+
+  <aside class="panel" id="panel" aria-label="Render controls">
+    <div class="panel-top">
+      <span class="panel-title">Studio</span>
+      <span class="live-chip">Live</span>
+    </div>
+
+    <section class="group" aria-labelledby="sceneHeading">
+      <div class="group-head">
+        <h2 id="sceneHeading">Scene</h2>
+        <span class="group-note" id="sceneBlurb">Golden hour</span>
+      </div>
+      <div class="preset-list" id="presetList" role="group" aria-label="Scene presets"></div>
+    </section>
+
+    <section class="group" aria-labelledby="materialHeading">
+      <div class="group-head">
+        <h2 id="materialHeading">Material</h2>
+        <span class="group-note"><span id="selectedName">Cobalt glaze</span> · <span id="materialKind">Glossy</span></span>
+      </div>
+      <div class="sphere-list" id="sphereList" role="group" aria-label="Choose a sphere to edit"></div>
+
+      <div class="control-row">
+        <label class="control-label" for="colorInput">Colour</label>
+        <div class="color-control">
+          <span class="color-hex" id="colorHex">#24549B</span>
+          <label class="color-swatch" id="colorSwatch" title="Pick material colour">
+            <input id="colorInput" type="color" aria-label="Material colour">
+          </label>
+        </div>
+      </div>
+
+      <div class="slider-row" id="roughnessRow">
+        <div class="slider-head">
+          <label for="roughnessInput">Roughness</label>
+          <output class="slider-value" id="roughnessValue" for="roughnessInput">0.06</output>
+        </div>
+        <input id="roughnessInput" type="range" min="0" max="1" step="0.01" value="0.06">
+      </div>
+
+      <div class="slider-row" id="mirrorRow">
+        <div class="slider-head">
+          <label for="mirrorInput">Mirror</label>
+          <output class="slider-value" id="mirrorValue" for="mirrorInput">0.72</output>
+        </div>
+        <input id="mirrorInput" type="range" min="0" max="1" step="0.01" value="0.72">
+      </div>
+
+      <div class="control-row glass-row">
+        <label class="control-label" for="glassToggle">Glass</label>
+        <label class="switch">
+          <input id="glassToggle" type="checkbox" role="switch">
+          <span class="switch-track" aria-hidden="true"></span>
+        </label>
+      </div>
+
+      <div class="slider-row" id="iorRow" hidden>
+        <div class="slider-head">
+          <label for="iorInput">Refraction (IOR)</label>
+          <output class="slider-value" id="iorValue" for="iorInput">1.50</output>
+        </div>
+        <input id="iorInput" type="range" min="1" max="2" step="0.01" value="1.5">
+      </div>
+    </section>
+
+    <section class="group" aria-labelledby="sunHeading">
+      <div class="group-head">
+        <h2 id="sunHeading">Sun</h2>
+        <span class="group-note">Light position</span>
+      </div>
+      <div class="slider-row">
+        <div class="slider-head">
+          <label for="azimuthInput">Azimuth</label>
+          <output class="slider-value" id="azimuthValue" for="azimuthInput">158°</output>
+        </div>
+        <input id="azimuthInput" type="range" min="0" max="360" step="1" value="158">
+      </div>
+      <div class="slider-row">
+        <div class="slider-head">
+          <label for="elevationInput">Elevation</label>
+          <output class="slider-value" id="elevationValue" for="elevationInput">13°</output>
+        </div>
+        <input id="elevationInput" type="range" min="3" max="80" step="1" value="13">
+      </div>
+    </section>
+
+    <section class="group" aria-labelledby="renderHeading">
+      <div class="group-head">
+        <h2 id="renderHeading">Render</h2>
+        <span class="group-note">Progressive</span>
+      </div>
+      <div class="control-row sample-row">
+        <label class="control-label" for="samplesSelect">Max samples</label>
+        <div class="select-wrap">
+          <select id="samplesSelect" aria-label="Maximum samples per pixel">
+            <option value="64">64 spp</option>
+            <option value="128">128 spp</option>
+            <option value="256" selected>256 spp</option>
+            <option value="512">512 spp</option>
+            <option value="1024">1024 spp</option>
+          </select>
+        </div>
+      </div>
+      <p class="field-note">One new sample per pixel each frame. The image keeps refining while the camera is still.</p>
+    </section>
+
+    <div class="panel-actions">
+      <button class="btn ghost" id="resetScene" type="button">Reset scene</button>
+      <button class="btn primary" id="savePng" type="button">Save PNG</button>
+    </div>
+  </aside>
+
+  <footer class="hud" id="hud">
+    <div class="hud-row">
+      <span class="state"><span class="state-dot" aria-hidden="true"></span><span id="stateLabel">RENDERING</span></span>
+      <span class="sep" aria-hidden="true"></span>
+      <span><strong id="sampleNow">0</strong> / <span id="sampleGoal">256</span> spp</span>
+      <span class="sep" aria-hidden="true"></span>
+      <span id="fpsLabel">…</span>
+      <span class="sep" aria-hidden="true"></span>
+      <span id="resLabel">— × —</span>
+    </div>
+    <div class="progress" aria-hidden="true"><span id="progressBar"></span></div>
+  </footer>
+
+  <div class="hint" id="hint">Drag to orbit · Scroll to zoom</div>
+
+  <div class="loading" id="loading" role="status" aria-live="polite">
+    <div class="loading-mark">Raytracer</div>
+    <div class="loading-bar" aria-hidden="true"></div>
+    <div class="loading-text">Compiling the path tracer</div>
+  </div>
+
+  <div class="fatal" id="fatal" hidden role="alert">
+    <div class="fatal-card">
+      <p class="kicker">Renderer unavailable</p>
+      <h2>This scene needs WebGL2 with float render targets.</h2>
+      <p>Try a recent desktop Chrome, Edge, Firefox or Safari, and make sure hardware acceleration is on. Everything runs in your browser; no data leaves the page.</p>
+      <pre id="fatalDetail"></pre>
+    </div>
+  </div>
+
+  <script type="module" src="src/app.js"></script>
+</body>
+</html>
