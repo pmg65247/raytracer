@@ -189,8 +189,8 @@ function frame(now) {
 
 function updateHud() {
   if (!renderer) return;
-  const samples = renderer.sampleIndex;
-  const converged = samples >= targetSamples;
+  const samples = pendingReset ? 0 : renderer.sampleIndex;
+  const converged = !pendingReset && samples >= targetSamples;
   const shown = Math.min(samples, targetSamples);
   const pct = clamp((samples / targetSamples) * 100, 0, 100);
 
@@ -530,13 +530,16 @@ window.__raytracer = {
     return booted;
   },
   getState() {
-    const samples = renderer ? renderer.sampleIndex : 0;
+    // A pending reset means the next frame or advance() throws the current
+    // accumulation away and starts again from zero. Report that honestly, so
+    // automation never mistakes the previous scene's samples for this one's.
+    const samples = renderer && !pendingReset ? renderer.sampleIndex : 0;
     return {
       ready: booted,
       scene: scene ? scene.id : null,
       samples,
       targetSamples,
-      converged: !!renderer && samples >= targetSamples,
+      converged: !!renderer && !pendingReset && samples >= targetSamples,
       width: renderer ? renderer.width : 0,
       height: renderer ? renderer.height : 0,
       fps: Math.round(fps),
