@@ -1,0 +1,15 @@
+{
+  "name": "raytracer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A real-time progressive path tracer in one WebGL2 fragment shader.",
+  "license": "MIT",
+  "author": "Pushpit Maggo",
+  "scripts": {
+    "serve": "python3 -m http.server 8080",
+    "render-demos": "node tools/render-demos.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1"
+  }
+}
